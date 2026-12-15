@@ -1,0 +1,632 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Turingmaschine</title>
+<style>
+  :root {
+    --blau: #344A9A; --blau-hell: #e9ecf6; --text: #1c1f26; --schwach: #4b5563; --grund: #f6f7fb;
+    --kachel: #ffffff; --rahmen: #dfe3ee; --schatten: 0 1px 3px rgba(0, 0, 40, .08);
+    --gut: #1f7a3a; --gut-hell: #e3f4e8; --schlecht: #b42318; --schlecht-hell: #fbe9e7; --gelb: #fff3c4;
+    --zelle: 42px;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --blau: #9fb2ff; --blau-hell: #232a45; --text: #e8eaf0; --schwach: #b4bac8; --grund: #12141a;
+      --kachel: #1b1e27; --rahmen: #2d313b; --schatten: none;
+      --gut: #6fd08c; --gut-hell: #16301f; --schlecht: #ff8a80; --schlecht-hell: #3a1d1b; --gelb: #3d3517;
+      color-scheme: dark;
+    }
+  }
+  @media (max-width: 560px) { :root { --zelle: 34px; } }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { background: var(--grund); color: var(--text); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .kopf { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 14px; background: var(--kachel); border-bottom: 1px solid var(--rahmen); }
+  .kopf h1 { font-size: 18px; margin: 0; flex: 1 1 auto; }
+  @media (max-width: 560px) { .kopf h1 { flex-basis: 100%; } .kopf select { flex: 1 1 0; min-width: 0; } }
+  .knopf { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 5px 12px; border-radius: 8px;
+    border: 1px solid var(--rahmen); background: var(--kachel); color: var(--text); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+  .knopf:hover { border-color: var(--blau); }
+  .knopf:disabled { opacity: .45; cursor: default; }
+  .knopf.primaer { background: var(--blau); border-color: var(--blau); color: var(--kachel); }
+  .knopf.klein { min-height: 30px; padding: 2px 8px; font-size: 13px; }
+  :focus-visible { outline: 3px solid var(--blau); outline-offset: 2px; }
+  select, input { font: inherit; font-size: 14px; min-height: 36px; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--rahmen); background: var(--kachel); color: var(--text); max-width: 100%; }
+  main { max-width: 1280px; margin: 0 auto; padding: 12px 14px 40px; }
+  .karte { background: var(--kachel); border: 1px solid var(--rahmen); border-radius: 12px; box-shadow: var(--schatten); padding: 12px 14px; margin-bottom: 12px; }
+  .karte h2 { font-size: 16px; margin: 0 0 4px; }
+  .karte h3 { font-size: 15px; margin: 0 0 8px; }
+  .aufgabe p { margin: 0; color: var(--schwach); }
+  .flaeche { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 12px; align-items: start; }
+  @media (max-width: 900px) { .flaeche { grid-template-columns: minmax(0, 1fr); } }
+  .band-rahmen { position: relative; overflow: hidden; padding: 26px 0 8px; }
+  .band { display: flex; justify-content: center; will-change: transform; }
+  .zelle { flex: none; width: var(--zelle); height: var(--zelle); border: 1px solid var(--rahmen); margin-left: -1px; display: grid; place-items: center;
+    font: 700 20px ui-monospace, "Cascadia Mono", Consolas, monospace; background: var(--kachel); }
+  .zelle.leer { color: var(--rahmen); font-weight: 400; }
+  .zelle.kopfpos { background: var(--gelb); border: 2px solid var(--blau); z-index: 1; }
+  .kopf-marke { position: absolute; left: 50%; top: 0; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; pointer-events: none; }
+  .kopf-marke span { background: var(--blau); color: var(--kachel); font-size: 12px; font-weight: 700; border-radius: 6px; padding: 0 6px; line-height: 18px; white-space: nowrap; }
+  .kopf-marke::after { content: ""; border: 6px solid transparent; border-top-color: var(--blau); }
+  .anzeige { display: flex; flex-wrap: wrap; gap: 6px 18px; justify-content: center; margin: 6px 0 10px; font-size: 14px; }
+  .anzeige b { font-variant-numeric: tabular-nums; }
+  .steuer { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center; }
+  .steuer label { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
+  .steuer input[type="text"] { width: 11em; font-family: ui-monospace, monospace; }
+  .steuer input[type="range"] { width: 110px; min-height: 0; padding: 0; }
+  #meldung { min-height: 1.5em; text-align: center; font-weight: 600; margin: 8px 0 0; }
+  #meldung.gut { color: var(--gut); }
+  #meldung.schlecht { color: var(--schlecht); }
+  .tab-rahmen { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; }
+  th, td { border-bottom: 1px solid var(--rahmen); padding: 3px 4px; text-align: left; }
+  th { font-size: 12px; color: var(--schwach); font-weight: 700; white-space: nowrap; }
+  .regeln input { width: 100%; min-width: 3.2em; min-height: 32px; padding: 2px 6px; font-family: ui-monospace, monospace; }
+  .regeln input.symbol { width: 3.2em; text-align: center; }
+  .regeln select { min-height: 32px; padding: 2px 4px; }
+  .regeln tr.aktiv td { background: var(--gelb); }
+  .regeln tr.doppelt input { border-color: var(--schlecht); }
+  .regeln td.pfeil { color: var(--schwach); text-align: center; padding: 0 2px; }
+  .werkzeuge { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; align-items: center; }
+  .klein-text { font-size: 13px; color: var(--schwach); }
+  .tests td, .tests th { font-family: inherit; }
+  .tests td.code { font-family: ui-monospace, monospace; }
+  .tests td.ok { color: var(--gut); font-weight: 700; }
+  .tests td.nein { color: var(--schlecht); font-weight: 700; }
+  #test-status { font-weight: 700; margin: 8px 0 0; }
+  #test-status.gut { color: var(--gut); }
+  details { background: var(--kachel); border: 1px solid var(--rahmen); border-radius: 12px; margin-top: 12px; padding: 0 14px; }
+  details > summary { cursor: pointer; font-weight: 700; padding: 10px 0; }
+  details[open] > summary { border-bottom: 1px solid var(--rahmen); margin-bottom: 8px; }
+  .mathe { max-width: 80ch; padding-bottom: 12px; }
+  .mathe h4 { margin: 14px 0 4px; font-size: 15px; }
+  .formel { display: block; margin: 6px 0; padding: 6px 10px; background: var(--blau-hell); border-radius: 8px; font-family: ui-serif, Georgia, serif; overflow-x: auto; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+</style>
+</head>
+<body>
+<header class="kopf">
+  <h1 id="titel"></h1>
+  <label for="level" class="sr" data-t="aufgabeWahl"></label>
+  <select id="level"></select>
+</header>
+<main>
+  <section class="karte aufgabe">
+    <h2 id="lvl-name"></h2>
+    <p id="lvl-text"></p>
+  </section>
+  <div class="flaeche">
+    <div>
+      <section class="karte" aria-labelledby="band-titel">
+        <h3 id="band-titel" data-t="bandTitel"></h3>
+        <div class="band-rahmen" id="band-rahmen">
+          <div class="kopf-marke" aria-hidden="true"><span id="kopf-zustand">q0</span></div>
+          <div class="band" id="band" aria-hidden="true"></div>
+        </div>
+        <p class="sr" id="band-text" aria-live="off"></p>
+        <div class="anzeige">
+          <span><span data-t="zustand"></span>: <b id="zustand"></b></span>
+          <span><span data-t="schritte"></span>: <b id="schritte"></b></span>
+          <span id="einsen-box" hidden><span data-t="einsen"></span>: <b id="einsen"></b></span>
+        </div>
+        <div class="steuer">
+          <label><span data-t="eingabe"></span> <input type="text" id="eingabe" spellcheck="false" autocomplete="off"></label>
+          <button class="knopf" id="laden" type="button"></button>
+        </div>
+        <div class="steuer" style="margin-top:8px">
+          <button class="knopf" id="schritt" type="button"></button>
+          <button class="knopf primaer" id="lauf" type="button"></button>
+          <button class="knopf" id="reset" type="button"></button>
+          <label><span data-t="tempo"></span> <input type="range" id="tempo" min="0" max="100" value="30"></label>
+        </div>
+        <p id="meldung" role="status" aria-live="polite"></p>
+      </section>
+      <section class="karte" id="test-karte" aria-labelledby="test-titel">
+        <h3 id="test-titel" data-t="testTitel"></h3>
+        <div class="tab-rahmen"><table class="tests" id="tests"></table></div>
+        <div class="werkzeuge"><button class="knopf primaer" id="testen" type="button"></button></div>
+        <p id="test-status" role="status" aria-live="polite"></p>
+      </section>
+    </div>
+    <section class="karte" aria-labelledby="regel-titel">
+      <h3 id="regel-titel" data-t="regelTitel"></h3>
+      <p class="klein-text" id="regel-hilfe" style="margin:0 0 6px"></p>
+      <div class="tab-rahmen"><table class="regeln" id="regeln"></table></div>
+      <div class="werkzeuge">
+        <button class="knopf" id="neu-regel" type="button"></button>
+        <button class="knopf" id="muster" type="button"></button>
+        <button class="knopf" id="leeren" type="button"></button>
+      </div>
+      <p class="klein-text" id="regel-warnung" aria-live="polite"></p>
+    </section>
+  </div>
+  <details>
+    <summary data-t="matheTitel"></summary>
+    <div class="mathe" id="mathe"></div>
+  </details>
+</main>
+<script>
+"use strict";
+const TEXTE = {
+  de: {
+    titel: "Turingmaschinen-Baukasten", aufgabeWahl: "Aufgabe wählen", bandTitel: "Band", zustand: "Zustand", schritte: "Schritte", einsen: "Einsen",
+    eingabe: "Eingabe", laden: "Auf Band schreiben", schritt: "Schritt ▸", lauf: "Lauf ▶", pause: "Pause ❚❚", reset: "Reset", tempo: "Tempo",
+    regelTitel: "Zustandstabelle (Programm)", testTitel: "Automatische Tests",
+    regelHilfe: "Jede Zeile bedeutet: Ist die Maschine im Zustand und liest das Symbol, dann schreibt sie, bewegt den Kopf (L links, R rechts, N bleibt) und wechselt den Zustand. _ ist das Leerzeichen. Passt keine Regel, hält die Maschine.",
+    kZustand: "Zustand", kLiest: "liest", kSchreibt: "schreibt", kBewegung: "Kopf", kNeu: "neuer Zustand",
+    neuRegel: "+ Regel", muster: "Musterlösung laden", leeren: "Tabelle leeren", loeschen: "Regel {n} löschen",
+    musterFrage: "Deine Tabelle für diese Aufgabe durch die Musterlösung ersetzen?",
+    doppelt: "Achtung: Für ({z}, {s}) gibt es mehrere Regeln – die Maschine wäre nicht deterministisch. Es zählt die oberste.",
+    testen: "Alle Tests ausführen", tEingabe: "Eingabe", tErwartet: "Erwartet", tErgebnis: "Ergebnis", tSchritte: "Schritte",
+    leer: "(leer)", akzeptiert: "ja", abgelehnt: "nein", haeltNicht: "hält nicht (>{n})",
+    testsOk: "Alle {n} Tests bestanden – Aufgabe gelöst! ✓", testsTeil: "{k} von {n} Tests bestanden.",
+    gehalten: "Die Maschine hält im Zustand {z} nach {n} Schritten.", gehaltenJa: "Gehalten im Zustand ja: Eingabe akzeptiert.",
+    gehaltenNein: "Gehalten im Zustand {z}: Eingabe abgelehnt.",
+    zuLang: "Schon {n} Schritte ohne Halt – vielleicht hält diese Maschine nie (Halteproblem!). Pausiert.",
+    ungueltig: "Erlaubt sind nur die Zeichen: {a}", bandText: "Zustand {z}, Kopf liest {s}.",
+    biberErg: "Fleißiger Biber fertig: {e} Einsen nach {n} Schritten.",
+    beispielTests: "Für das Beispiel gibt es keine Tests – lass die Maschine laufen und zähle die Einsen.",
+    matheTitel: "Die Mathematik dahinter",
+    level_binplus: ["Binärzahl + 1", "Die Eingabe ist eine Binärzahl, z. B. 1011. Erhöhe sie um 1 (→ 1100). Der Kopf startet auf der ersten Ziffer im Zustand q0. Gewertet wird, was am Ende auf dem Band steht. Tipp: Laufe ans rechte Ende und arbeite dich mit dem Übertrag nach links."],
+    level_palindrom: ["Palindrom erkennen", "Die Eingabe besteht aus a und b. Halte im Zustand ja, wenn das Wort vorwärts und rückwärts gleich ist (abba, aba), sonst in einem anderen Zustand, z. B. nein. Tipp: Lösche das erste Zeichen, merke es dir im Zustand und vergleiche mit dem letzten."],
+    level_unaer: ["Unär addieren", "Zahlen werden als Strichlisten geschrieben: 111+11 bedeutet 3 + 2. Am Ende soll 11111 auf dem Band stehen. Tipp: Ein Plus zu einer 1 machen, dann eine 1 am Ende wegnehmen."],
+    level_klammern: ["Klammern prüfen", "Die Eingabe besteht aus ( und ). Halte im Zustand ja, wenn die Klammerung korrekt ist (z. B. (()())), sonst in einem anderen Zustand. Du darfst Hilfssymbole wie X schreiben. Tipp: Suche die erste ), streiche sie und die passende ( davor."],
+    level_bb2: ["Beispiel: Fleißiger Biber, 2 Zustände", "Zum Ansehen: Diese Maschine mit 2 Zuständen (A, B) und Haltezustand H schreibt auf leerem Band so viele Einsen wie keine andere mit 2 Zuständen: 4 Einsen in 6 Schritten. Drück auf Lauf!"],
+    level_bb3: ["Beispiel: Fleißiger Biber, 3 Zustände", "Zum Ansehen: Ein Champion mit 3 Zuständen schreibt 6 Einsen in 14 Schritten – das Maximum für 3 Zustände. (Die meisten Schritte, nämlich 21, macht eine andere 3-Zustands-Maschine.)"],
+    mathe: `
+<h4>Was ist eine Turingmaschine?</h4>
+<p>Alan Turing beschrieb 1936 ein gedankliches Rechenmodell: ein unendliches Band aus Feldern, ein
+Schreib-Lese-Kopf und eine endliche Steuerung. Formal besteht eine Turingmaschine aus einer endlichen
+Zustandsmenge Q, einem Bandalphabet Γ (mit Leerzeichen _), einem Startzustand q₀ und einer
+Übergangsfunktion</p>
+<span class="formel">δ : Q × Γ → Γ × {L, R, N} × Q</span>
+<p>Genau diese Funktion bearbeitest du in der Tabelle: δ(q, a) = (b, R, p) heißt „im Zustand q beim Lesen von
+a schreibe b, gehe nach rechts, wechsle nach p“. Ist δ(q, a) nicht definiert, hält die Maschine.</p>
+<h4>Berechenbarkeit</h4>
+<p>Eine Funktion heißt <b>berechenbar</b>, wenn eine Turingmaschine sie für jede Eingabe in endlich vielen
+Schritten ausrechnet. Erstaunlich: Alle bekannten vernünftigen Rechenmodelle – λ-Kalkül, μ-rekursive
+Funktionen, Registermaschinen, jede Programmiersprache – können genau dasselbe berechnen. Die
+<b>Church-Turing-These</b> besagt, dass dies genau die „intuitiv berechenbaren“ Funktionen sind.
+Turing zeigte außerdem, dass es eine <b>universelle Turingmaschine</b> gibt, die jede andere Maschine
+simuliert, wenn man ihr deren Tabelle aufs Band schreibt – die Idee des programmierbaren Computers.</p>
+<h4>Das Halteproblem</h4>
+<p>Gibt es ein Programm H, das für jede Maschine M und Eingabe w entscheidet, ob M auf w irgendwann hält?
+Nein! Angenommen, es gäbe H. Baue daraus eine Maschine D, die bei Eingabe M fragt, ob M auf sich selbst
+hält – und dann genau das Gegenteil tut: Hält M auf M, so läuft D endlos; sonst hält D. Was macht D auf
+Eingabe D?</p>
+<span class="formel">D hält auf D &nbsp;⇔&nbsp; D hält nicht auf D</span>
+<p>Ein Widerspruch – also kann es H nicht geben. Das Halteproblem ist <b>unentscheidbar</b>. Deshalb kann
+auch dieser Baukasten nur nach einer festen Schrittzahl aufgeben, aber nie sicher sagen, dass eine Maschine
+niemals hält.</p>
+<h4>Der fleißige Biber</h4>
+<p>Tibor Radó fragte 1962: Wie viele Einsen Σ(n) kann eine haltende Maschine mit n Zuständen (Symbole 0 und 1,
+Start auf leerem Band) höchstens schreiben? Bekannt sind Σ(1) = 1, Σ(2) = 4, Σ(3) = 6, Σ(4) = 13 und
+Σ(5) = 4098; die maximale Schrittzahl für 5 Zustände (47 176 870) wurde erst 2024 von einem
+Online-Projekt mit einem computergeprüften Beweis bestätigt. Die Funktion Σ ist nicht berechenbar: Sie wächst
+schneller als jede berechenbare Funktion – könnte man Σ berechnen, könnte man das Halteproblem lösen.</p>`
+  },
+  en: {
+    titel: "Turing machine workshop", aufgabeWahl: "Choose task", bandTitel: "Tape", zustand: "State", schritte: "Steps", einsen: "Ones",
+    eingabe: "Input", laden: "Write to tape", schritt: "Step ▸", lauf: "Run ▶", pause: "Pause ❚❚", reset: "Reset", tempo: "Speed",
+    regelTitel: "State table (program)", testTitel: "Automatic tests",
+    regelHilfe: "Each row means: if the machine is in the state and reads the symbol, it writes, moves the head (L left, R right, N stay) and changes state. _ is the blank. If no rule matches, the machine halts.",
+    kZustand: "State", kLiest: "reads", kSchreibt: "writes", kBewegung: "Head", kNeu: "next state",
+    neuRegel: "+ Rule", muster: "Load sample solution", leeren: "Clear table", loeschen: "Delete rule {n}",
+    musterFrage: "Replace your table for this task with the sample solution?",
+    doppelt: "Careful: there are several rules for ({z}, {s}) – the machine would not be deterministic. The topmost one is used.",
+    testen: "Run all tests", tEingabe: "Input", tErwartet: "Expected", tErgebnis: "Result", tSchritte: "Steps",
+    leer: "(empty)", akzeptiert: "yes", abgelehnt: "no", haeltNicht: "does not halt (>{n})",
+    testsOk: "All {n} tests passed – task solved! ✓", testsTeil: "{k} of {n} tests passed.",
+    gehalten: "The machine halts in state {z} after {n} steps.", gehaltenJa: "Halted in state ja (yes): input accepted.",
+    gehaltenNein: "Halted in state {z}: input rejected.",
+    zuLang: "Already {n} steps without halting – maybe this machine never halts (halting problem!). Paused.",
+    ungueltig: "Only these characters are allowed: {a}", bandText: "State {z}, head reads {s}.",
+    biberErg: "Busy beaver done: {e} ones after {n} steps.",
+    beispielTests: "There are no tests for the example – let the machine run and count the ones.",
+    matheTitel: "The mathematics behind it",
+    level_binplus: ["Binary number + 1", "The input is a binary number, e.g. 1011. Increase it by 1 (→ 1100). The head starts on the first digit in state q0. What counts is the tape content at the end. Hint: run to the right end and work your way left with the carry."],
+    level_palindrom: ["Recognise palindromes", "The input consists of a and b. Halt in state ja (yes) if the word reads the same forwards and backwards (abba, aba), otherwise in another state, e.g. nein (no). Hint: erase the first symbol, remember it in the state and compare with the last."],
+    level_unaer: ["Unary addition", "Numbers are written as tally marks: 111+11 means 3 + 2. At the end 11111 should be on the tape. Hint: turn the plus into a 1, then remove one 1 at the end."],
+    level_klammern: ["Check brackets", "The input consists of ( and ). Halt in state ja (yes) if the brackets are balanced (e.g. (()())), otherwise in another state. You may write helper symbols such as X. Hint: find the first ), cross it out together with the matching ( before it."],
+    level_bb2: ["Example: busy beaver, 2 states", "To watch: this machine with 2 states (A, B) and halting state H writes more ones on an empty tape than any other 2-state machine: 4 ones in 6 steps. Press Run!"],
+    level_bb3: ["Example: busy beaver, 3 states", "To watch: a 3-state champion writes 6 ones in 14 steps – the maximum for 3 states. (The most steps, namely 21, are taken by a different 3-state machine.)"],
+    mathe: `
+<h4>What is a Turing machine?</h4>
+<p>In 1936 Alan Turing described a thought model of computation: an infinite tape of cells, a read/write
+head and a finite control. Formally, a Turing machine consists of a finite set of states Q, a tape alphabet
+Γ (with blank _), a start state q₀ and a transition function</p>
+<span class="formel">δ : Q × Γ → Γ × {L, R, N} × Q</span>
+<p>This is exactly the function you edit in the table: δ(q, a) = (b, R, p) means “in state q, reading a, write
+b, move right, go to state p”. If δ(q, a) is undefined, the machine halts.</p>
+<h4>Computability</h4>
+<p>A function is called <b>computable</b> if a Turing machine computes it for every input in finitely many
+steps. Remarkably, all known reasonable models of computation – λ-calculus, μ-recursive functions, register
+machines, every programming language – can compute exactly the same functions. The <b>Church–Turing
+thesis</b> states that these are exactly the “intuitively computable” functions. Turing also showed that
+there is a <b>universal Turing machine</b> which simulates any other machine when its table is written on the
+tape – the idea of the programmable computer.</p>
+<h4>The halting problem</h4>
+<p>Is there a program H that decides, for every machine M and input w, whether M eventually halts on w?
+No! Suppose H existed. Use it to build a machine D which, on input M, asks whether M halts on itself – and then
+does the opposite: if M halts on M, D loops forever; otherwise D halts. What does D do on input D?</p>
+<span class="formel">D halts on D &nbsp;⇔&nbsp; D does not halt on D</span>
+<p>A contradiction – so H cannot exist. The halting problem is <b>undecidable</b>. That is why this workshop
+can only give up after a fixed number of steps, but can never be sure that a machine will never halt.</p>
+<h4>The busy beaver</h4>
+<p>In 1962 Tibor Radó asked: how many ones Σ(n) can a halting machine with n states (symbols 0 and 1, starting
+on an empty tape) write at most? Known values are Σ(1) = 1, Σ(2) = 4, Σ(3) = 6, Σ(4) = 13 and Σ(5) = 4098; the
+maximum number of steps for 5 states (47,176,870) was only confirmed in 2024 by an online collaboration with
+a computer-checked proof. The function Σ is not computable: it grows faster than every computable function –
+if you could compute Σ, you could solve the halting problem.</p>`
+  }
+};
+
+// ---------- Sprache ----------
+function spracheWaehlen() {
+  const p = new URLSearchParams(location.search).get("lang");
+  if (p && TEXTE[p]) return p;
+  const n = (navigator.language || "de").slice(0, 2).toLowerCase();
+  return TEXTE[n] ? n : "de";
+}
+const LANG = spracheWaehlen();
+document.documentElement.lang = LANG;
+const T = TEXTE[LANG];
+function t(k, w) { let s = T[k] !== undefined ? T[k] : TEXTE.de[k]; if (w) for (const x in w) s = s.split("{" + x + "}").join(w[x]); return s; }
+const BEWEGUNG = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+// === LOGIK_START ===
+const LEER = "_";
+const r = (z, l, s, b, n) => ({ z, l, s, b, n });
+const LEVEL = [
+  { id: "binplus", art: "band", start: "q0", alphabet: "01", eingabe: "1011",
+    tests: [["0", "1"], ["1", "10"], ["1011", "1100"], ["111", "1000"], ["1001", "1010"], ["10111", "11000"]],
+    vorlage: [r("q0", "0", "0", "R", "q0")],
+    loesung: [r("q0", "0", "0", "R", "q0"), r("q0", "1", "1", "R", "q0"), r("q0", "_", "_", "L", "q1"),
+      r("q1", "1", "0", "L", "q1"), r("q1", "0", "1", "N", "halt"), r("q1", "_", "1", "N", "halt")] },
+  { id: "palindrom", art: "akzeptor", start: "q0", alphabet: "ab", eingabe: "abba",
+    tests: [["", true], ["a", true], ["abba", true], ["aba", true], ["babab", true], ["ab", false], ["abb", false], ["aab", false], ["abab", false]],
+    vorlage: [],
+    loesung: [r("q0", "a", "_", "R", "qa"), r("q0", "b", "_", "R", "qb"), r("q0", "_", "_", "N", "ja"),
+      r("qa", "a", "a", "R", "qa"), r("qa", "b", "b", "R", "qa"), r("qa", "_", "_", "L", "qa2"),
+      r("qa2", "a", "_", "L", "zur"), r("qa2", "b", "b", "N", "nein"), r("qa2", "_", "_", "N", "ja"),
+      r("qb", "a", "a", "R", "qb"), r("qb", "b", "b", "R", "qb"), r("qb", "_", "_", "L", "qb2"),
+      r("qb2", "b", "_", "L", "zur"), r("qb2", "a", "a", "N", "nein"), r("qb2", "_", "_", "N", "ja"),
+      r("zur", "a", "a", "L", "zur"), r("zur", "b", "b", "L", "zur"), r("zur", "_", "_", "R", "q0")] },
+  { id: "unaer", art: "band", start: "q0", alphabet: "1+", eingabe: "111+11",
+    tests: [["1+1", "11"], ["111+11", "11111"], ["+1", "1"], ["11+", "11"], ["1+111", "1111"], ["+", ""]],
+    vorlage: [],
+    loesung: [r("q0", "1", "1", "R", "q0"), r("q0", "+", "1", "R", "q1"), r("q1", "1", "1", "R", "q1"),
+      r("q1", "_", "_", "L", "q2"), r("q2", "1", "_", "N", "halt")] },
+  { id: "klammern", art: "akzeptor", start: "q0", alphabet: "()", eingabe: "(()())",
+    tests: [["", true], ["()", true], ["(())", true], ["()()", true], ["(()())", true], [")(", false], ["(()", false], ["())", false], ["((", false], [")", false]],
+    vorlage: [],
+    loesung: [r("q0", "(", "(", "R", "q0"), r("q0", "X", "X", "R", "q0"), r("q0", ")", "X", "L", "q1"), r("q0", "_", "_", "L", "q2"),
+      r("q1", "X", "X", "L", "q1"), r("q1", "(", "X", "R", "q0"), r("q1", "_", "_", "N", "nein"),
+      r("q2", "X", "X", "L", "q2"), r("q2", "(", "(", "N", "nein"), r("q2", "_", "_", "N", "ja")] },
+  { id: "bb2", art: "beispiel", start: "A", alphabet: "1", eingabe: "",
+    tests: [], vorlage: null,
+    loesung: [r("A", "_", "1", "R", "B"), r("A", "1", "1", "L", "B"), r("B", "_", "1", "L", "A"), r("B", "1", "1", "R", "H")] },
+  { id: "bb3", art: "beispiel", start: "A", alphabet: "1", eingabe: "",
+    tests: [], vorlage: null,
+    loesung: [r("A", "_", "1", "R", "B"), r("A", "1", "1", "R", "H"), r("B", "_", "_", "R", "C"), r("B", "1", "1", "R", "B"),
+      r("C", "_", "1", "L", "C"), r("C", "1", "1", "L", "A")] }
+];
+
+function neueMaschine(eingabe, start) {
+  const band = new Map();
+  [...eingabe].forEach((c, i) => { if (c !== LEER) band.set(i, c); });
+  return { band, kopf: 0, zustand: start, schritte: 0, gehalten: false };
+}
+function lies(m, i) { return m.band.has(i) ? m.band.get(i) : LEER; }
+function regelFinden(regeln, z, s) { return regeln.findIndex((x) => x.z === z && x.l === s); }
+function schritt(m, regeln) {
+  if (m.gehalten) return -1;
+  const i = regelFinden(regeln, m.zustand, lies(m, m.kopf));
+  if (i < 0) { m.gehalten = true; return -1; }
+  const x = regeln[i];
+  const w = x.s === "" ? LEER : x.s;
+  if (w === LEER) m.band.delete(m.kopf); else m.band.set(m.kopf, w);
+  m.kopf += x.b === "L" ? -1 : x.b === "R" ? 1 : 0;
+  m.zustand = x.n;
+  m.schritte++;
+  return i;
+}
+function bandInhalt(m) {
+  const k = [...m.band.keys()];
+  if (!k.length) return "";
+  const a = Math.min(...k), b = Math.max(...k);
+  let s = "";
+  for (let i = a; i <= b; i++) s += lies(m, i);
+  return s;
+}
+function testLaufen(level, regeln, eingabe, grenze) {
+  const m = neueMaschine(eingabe, level.start);
+  while (!m.gehalten && m.schritte <= grenze) schritt(m, regeln);
+  return { gehalten: m.gehalten, zustand: m.zustand, band: bandInhalt(m), schritte: m.schritte };
+}
+function testBestanden(level, erwartet, erg) {
+  if (!erg.gehalten) return false;
+  if (level.art === "akzeptor") return (erg.zustand === "ja") === erwartet;
+  return erg.band === erwartet;
+}
+// === LOGIK_END ===
+
+// ---------- Zustand ----------
+const SPEICHER = "spiel-turingmaschine-stand";
+const DEMO_AN = new URLSearchParams(location.search).get("demo") === "1";
+const GRENZE_TEST = 20000, GRENZE_LAUF = 10000;
+let stand = { level: 0, programme: {}, geloest: {} };
+try { const s = JSON.parse(localStorage.getItem(SPEICHER) || "null"); if (s && typeof s === "object") stand = Object.assign(stand, s); } catch (e) { /* ignorieren */ }
+function speichern() { if (DEMO_AN) return; try { localStorage.setItem(SPEICHER, JSON.stringify(stand)); } catch (e) { /* ignorieren */ } }
+
+const $ = (id) => document.getElementById(id);
+let lv = LEVEL[0], regeln = [], m = null, laeuft = false, timer = null, letzteRegel = -1, laufBeginn = 0;
+
+function kopie(rs) { return rs.map((x) => ({ z: x.z, l: x.l, s: x.s, b: x.b, n: x.n })); }
+
+// ---------- Band ----------
+function sichtbareZellen() {
+  const breite = $("band-rahmen").clientWidth || 600;
+  const zelle = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--zelle")) || 42;
+  return Math.max(3, Math.floor((breite / zelle - 1) / 2)) + 1;
+}
+function bandZeichnen(richtung) {
+  const band = $("band");
+  const R = sichtbareZellen();
+  let h = "";
+  for (let i = m.kopf - R; i <= m.kopf + R; i++) {
+    const s = lies(m, i);
+    h += `<div class="zelle${s === LEER ? " leer" : ""}${i === m.kopf ? " kopfpos" : ""}">${s === LEER ? "_" : s.replace(/</g, "&lt;")}</div>`;
+  }
+  band.innerHTML = h;
+  if (richtung && BEWEGUNG && verzoegerung() >= 60) {
+    const zelle = band.firstChild.getBoundingClientRect().width - 1;
+    band.style.transition = "none";
+    band.style.transform = `translateX(${richtung * zelle}px)`;
+    void band.offsetWidth;
+    band.style.transition = `transform ${Math.min(280, verzoegerung() * 0.7)}ms ease-out`;
+    band.style.transform = "translateX(0)";
+  } else {
+    band.style.transition = "none";
+    band.style.transform = "none";
+  }
+  $("kopf-zustand").textContent = m.zustand;
+  $("zustand").textContent = m.zustand;
+  $("schritte").textContent = m.schritte;
+  if (lv.art === "beispiel") { $("einsen").textContent = [...m.band.values()].filter((x) => x === "1").length; }
+  $("band-text").textContent = t("bandText", { z: m.zustand, s: lies(m, m.kopf) });
+  aktiveRegelMarkieren();
+}
+function aktiveRegelMarkieren() {
+  const i = m && !m.gehalten ? regelFinden(regeln, m.zustand, lies(m, m.kopf)) : -1;
+  document.querySelectorAll("#regeln tbody tr").forEach((tr, k) => tr.classList.toggle("aktiv", k === i));
+}
+
+function verzoegerung() { const v = +$("tempo").value; return Math.round(1000 * Math.pow(0.002, v / 100)); }
+
+function zuruecksetzen() {
+  anhalten();
+  m = neueMaschine($("eingabe").value, lv.start);
+  meldung("", "");
+  bandZeichnen(0);
+}
+function einSchritt() {
+  if (!m) return false;
+  if (m.gehalten) { haltMeldung(); return false; }
+  const vorher = m.kopf;
+  const i = schritt(m, regeln);
+  letzteRegel = i;
+  if (i < 0) { bandZeichnen(0); haltMeldung(); return false; }
+  bandZeichnen(m.kopf - vorher);
+  if (regelFinden(regeln, m.zustand, lies(m, m.kopf)) < 0) { m.gehalten = true; haltMeldung(); return false; }
+  return true;
+}
+function haltMeldung() {
+  if (lv.art === "akzeptor") {
+    if (m.zustand === "ja") meldung(t("gehaltenJa"), "gut"); else meldung(t("gehaltenNein", { z: m.zustand }), "schlecht");
+  } else if (lv.art === "beispiel") {
+    meldung(t("biberErg", { e: [...m.band.values()].filter((x) => x === "1").length, n: m.schritte }), "gut");
+  } else meldung(t("gehalten", { z: m.zustand, n: m.schritte }), "");
+  anhalten();
+}
+function meldung(text, art) { const e = $("meldung"); e.textContent = text; e.className = art; }
+
+function laufen() {
+  if (laeuft) { anhalten(); return; }
+  if (!m || m.gehalten) zuruecksetzen();
+  laeuft = true;
+  laufBeginn = m.schritte;
+  $("lauf").textContent = t("pause");
+  takt();
+}
+function takt() {
+  if (!laeuft) return;
+  const d = verzoegerung();
+  // Bei hohem Tempo mehrere Schritte pro Takt, damit lange Läufe nicht ewig dauern.
+  const proTakt = d < 16 ? Math.ceil(16 / Math.max(1, d)) * 16 : 1;
+  for (let k = 0; k < proTakt && laeuft; k++) {
+    if (!einSchritt()) return;
+    if (m.schritte - laufBeginn >= GRENZE_LAUF) { anhalten(); meldung(t("zuLang", { n: m.schritte }), "schlecht"); return; }
+  }
+  timer = setTimeout(takt, Math.max(16, d));
+}
+function anhalten() {
+  laeuft = false;
+  clearTimeout(timer);
+  $("lauf").textContent = t("lauf");
+}
+
+// ---------- Regeltabelle ----------
+function regelnZeichnen() {
+  const tab = $("regeln");
+  let h = `<thead><tr><th>${t("kZustand")}</th><th>${t("kLiest")}</th><th></th><th>${t("kSchreibt")}</th><th>${t("kBewegung")}</th><th>${t("kNeu")}</th><th></th></tr></thead><tbody>`;
+  regeln.forEach((x, i) => {
+    const lbl = (k) => `aria-label="${t(k)} (${i + 1})"`;
+    h += `<tr data-i="${i}"><td><input data-f="z" value="${esc(x.z)}" ${lbl("kZustand")} spellcheck="false"></td>` +
+      `<td><input class="symbol" data-f="l" maxlength="1" value="${esc(x.l)}" ${lbl("kLiest")} spellcheck="false"></td><td class="pfeil" aria-hidden="true">→</td>` +
+      `<td><input class="symbol" data-f="s" maxlength="1" value="${esc(x.s)}" ${lbl("kSchreibt")} spellcheck="false"></td>` +
+      `<td><select data-f="b" ${lbl("kBewegung")}>${["L", "R", "N"].map((b) => `<option${b === x.b ? " selected" : ""}>${b}</option>`).join("")}</select></td>` +
+      `<td><input data-f="n" value="${esc(x.n)}" ${lbl("kNeu")} spellcheck="false"></td>` +
+      `<td><button type="button" class="knopf klein" data-weg="${i}" aria-label="${t("loeschen", { n: i + 1 })}">✕</button></td></tr>`;
+  });
+  tab.innerHTML = h + "</tbody>";
+  pruefeDoppelt();
+  aktiveRegelMarkieren();
+}
+function esc(s) { return String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;"); }
+function pruefeDoppelt() {
+  const gesehen = {}, doppelt = new Set();
+  let warnung = "";
+  regeln.forEach((x, i) => {
+    const k = x.z + "\u0000" + x.l;
+    if (k in gesehen) { doppelt.add(i); doppelt.add(gesehen[k]); if (!warnung) warnung = t("doppelt", { z: x.z, s: x.l }); } else gesehen[k] = i;
+  });
+  document.querySelectorAll("#regeln tbody tr").forEach((tr, i) => tr.classList.toggle("doppelt", doppelt.has(i)));
+  $("regel-warnung").textContent = warnung;
+}
+function programmSpeichern() {
+  if (lv.art !== "beispiel") { stand.programme[lv.id] = regeln; speichern(); }
+}
+$("regeln").addEventListener("input", (ev) => {
+  const f = ev.target.getAttribute("data-f");
+  const tr = ev.target.closest("tr[data-i]");
+  if (!f || !tr) return;
+  let v = ev.target.value.trim();
+  if ((f === "l" || f === "s") && v === "") v = LEER;
+  if ((f === "l" || f === "s") && v === " ") v = LEER;
+  regeln[+tr.getAttribute("data-i")][f] = v;
+  programmSpeichern();
+  pruefeDoppelt();
+  aktiveRegelMarkieren();
+});
+$("regeln").addEventListener("change", (ev) => {
+  const f = ev.target.getAttribute("data-f");
+  if ((f === "l" || f === "s") && ev.target.value.trim() === "") ev.target.value = LEER;
+});
+$("regeln").addEventListener("click", (ev) => {
+  const b = ev.target.closest("[data-weg]");
+  if (!b) return;
+  const i = +b.getAttribute("data-weg");
+  regeln.splice(i, 1);
+  programmSpeichern();
+  regelnZeichnen();
+  const ziel = document.querySelectorAll("#regeln [data-weg]")[Math.min(i, regeln.length - 1)];
+  (ziel || $("neu-regel")).focus();
+});
+$("neu-regel").addEventListener("click", () => {
+  const letzte = regeln[regeln.length - 1];
+  regeln.push({ z: letzte ? letzte.z : lv.start, l: LEER, s: LEER, b: "R", n: letzte ? letzte.z : lv.start });
+  programmSpeichern();
+  regelnZeichnen();
+  const inputs = document.querySelectorAll('#regeln tbody tr:last-child input[data-f="l"]');
+  if (inputs[0]) inputs[0].focus();
+});
+$("muster").addEventListener("click", () => {
+  if (regeln.length && lv.art !== "beispiel" && !confirm(t("musterFrage"))) return;
+  regeln = kopie(lv.loesung);
+  programmSpeichern();
+  regelnZeichnen();
+  zuruecksetzen();
+});
+$("leeren").addEventListener("click", () => { regeln = []; programmSpeichern(); regelnZeichnen(); zuruecksetzen(); });
+
+// ---------- Tests ----------
+function testsZeichnen(ergebnisse) {
+  const tab = $("tests");
+  if (lv.art === "beispiel") {
+    tab.innerHTML = `<tbody><tr><td>${t("beispielTests")}</td></tr></tbody>`;
+    $("testen").hidden = true; $("test-status").textContent = ""; return;
+  }
+  $("testen").hidden = false;
+  const zeig = (v) => (lv.art === "akzeptor" ? (v ? t("akzeptiert") : t("abgelehnt")) : (v === "" ? t("leer") : v));
+  let h = `<thead><tr><th>${t("tEingabe")}</th><th>${t("tErwartet")}</th><th>${t("tErgebnis")}</th><th>${t("tSchritte")}</th><th></th></tr></thead><tbody>`;
+  lv.tests.forEach(([ein, erw], i) => {
+    const e = ergebnisse && ergebnisse[i];
+    let erg = "–", schr = "–", ok = "";
+    if (e) {
+      erg = !e.erg.gehalten ? t("haeltNicht", { n: GRENZE_TEST }) : lv.art === "akzeptor" ? zeig(e.erg.zustand === "ja") + " (" + e.erg.zustand + ")" : zeig(e.erg.band);
+      schr = e.erg.schritte;
+      ok = e.ok ? `<td class="ok">✓</td>` : `<td class="nein">✗</td>`;
+    } else ok = "<td></td>";
+    h += `<tr><td class="code">${ein === "" ? t("leer") : esc(ein)}</td><td class="code">${esc(zeig(erw))}</td><td class="code">${esc(erg)}</td><td>${schr}</td>${ok}</tr>`;
+  });
+  tab.innerHTML = h + "</tbody>";
+}
+function testsAusfuehren() {
+  const erg = lv.tests.map(([ein, erw]) => { const e = testLaufen(lv, regeln, ein, GRENZE_TEST); return { erg: e, ok: testBestanden(lv, erw, e) }; });
+  testsZeichnen(erg);
+  const k = erg.filter((x) => x.ok).length;
+  const st = $("test-status");
+  if (k === erg.length) {
+    st.textContent = t("testsOk", { n: k }); st.className = "gut";
+    if (!stand.geloest[lv.id]) { stand.geloest[lv.id] = true; speichern(); levelListe(); }
+  } else { st.textContent = t("testsTeil", { k, n: erg.length }); st.className = ""; }
+}
+$("testen").addEventListener("click", testsAusfuehren);
+
+// ---------- Level ----------
+function levelListe() {
+  $("level").innerHTML = LEVEL.map((l, i) => `<option value="${i}">${i + 1}. ${t("level_" + l.id)[0]}${stand.geloest[l.id] ? " ✓" : ""}</option>`).join("");
+  $("level").value = stand.level;
+}
+function levelLaden(i) {
+  anhalten();
+  stand.level = Math.max(0, Math.min(LEVEL.length - 1, i));
+  lv = LEVEL[stand.level];
+  const gespeichert = stand.programme[lv.id];
+  regeln = lv.art === "beispiel" ? kopie(lv.loesung) : Array.isArray(gespeichert) ? kopie(gespeichert.filter((x) => x && typeof x.z === "string")) : kopie(lv.vorlage);
+  $("lvl-name").textContent = t("level_" + lv.id)[0];
+  $("lvl-text").textContent = t("level_" + lv.id)[1];
+  $("level").value = stand.level;
+  $("eingabe").value = lv.eingabe;
+  $("eingabe").placeholder = lv.art === "beispiel" ? t("leer") : lv.alphabet.split("").join(" ");
+  $("einsen-box").hidden = lv.art !== "beispiel";
+  $("muster").hidden = lv.art === "beispiel";
+  $("test-status").textContent = "";
+  speichern();
+  regelnZeichnen();
+  testsZeichnen(null);
+  zuruecksetzen();
+}
+
+// ---------- Bedienelemente ----------
+$("level").addEventListener("change", (e) => levelLaden(+e.target.value));
+$("laden").addEventListener("click", zuruecksetzen);
+$("eingabe").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); zuruecksetzen(); } });
+$("eingabe").addEventListener("input", () => {
+  const el = $("eingabe");
+  const erlaubt = lv.alphabet + LEER;
+  const sauber = [...el.value].filter((c) => erlaubt.includes(c)).join("");
+  if (sauber !== el.value) { el.value = sauber; meldung(t("ungueltig", { a: lv.alphabet.split("").join(" ") }), "schlecht"); }
+});
+$("schritt").addEventListener("click", () => { anhalten(); einSchritt(); });
+$("lauf").addEventListener("click", laufen);
+$("reset").addEventListener("click", zuruecksetzen);
+window.addEventListener("resize", () => { if (m) bandZeichnen(0); });
+
+// ---------- Start ----------
+document.title = t("titel");
+$("titel").textContent = t("titel");
+document.querySelectorAll("[data-t]").forEach((e) => { e.textContent = t(e.getAttribute("data-t")); });
+["laden", "schritt", "lauf", "reset", "testen", "muster", "leeren"].forEach((k) => { $(k).textContent = t(k); });
+$("neu-regel").textContent = t("neuRegel");
+$("regel-hilfe").textContent = t("regelHilfe");
+$("mathe").innerHTML = t("mathe");
+levelListe();
+if (DEMO_AN) {
+  stand.level = 1;
+  lv = LEVEL[1];
+  stand.programme.palindrom = kopie(LEVEL[1].loesung);
+  levelLaden(1);
+  testsAusfuehren();
+  for (let k = 0; k < 6; k++) schritt(m, regeln);
+  bandZeichnen(0);
+} else {
+  levelLaden(+stand.level || 0);
+}
+</script>
+</body>
+</html>
